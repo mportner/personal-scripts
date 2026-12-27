@@ -32,26 +32,20 @@ runs on:
 - `bin/brew-upgrade-safe.sh`: it decides which Homebrew packages to upgrade.
   A flaw that causes it to skip a security update, or to upgrade something it
   should have held back, is in scope.
-- `claude-config-kit/`: the startup command merges into
-  `~/.claude/settings.json` inside a sandbox container.
 - `.github/workflows/`: CI supply-chain issues.
 
 ## What is out of scope
 
-- The kit's `settings.json` enables a plugin from a private marketplace
-  (`mportner/agentpowers`) that will not resolve for anyone else. This is known
-  and documented in the READMEs; it fails closed and is not a vulnerability.
 - Anything requiring an attacker to already have write access to your machine
   or your GitHub account.
-- Vulnerabilities in Homebrew, `sbx`, `jq`, `gh`, or Claude Code themselves.
+- Vulnerabilities in Homebrew, `jq`, `gh`, or Claude Code themselves.
   Please report those upstream.
 
 ## For anyone auditing
 
 Everything here is shell. `setup.sh`, `uninstall.sh`, and
-`bin/brew-upgrade-safe.sh` target bash 3.2 (what macOS ships);
-`claude-config-kit/files/home/.claude/statusline.sh` is POSIX `sh`. CI runs
-`shellcheck` on all of them plus the shell embedded in the kit spec. Note that
+`bin/brew-upgrade-safe.sh` target bash 3.2 (what macOS ships). CI runs
+`shellcheck` on all of them. Note that
 shellcheck is a correctness linter, not a security scanner, and CodeQL has no
 shell analyzer, so the scripts themselves are covered by review, not by an
 automated scanner.
