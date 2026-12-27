@@ -1,36 +1,18 @@
-# General
+# personal-scripts
 
-**No Em dashes**: Em dashes (—) should almost never be used within text unless there is really no sensible alternative. This applies to all text including code comments, documentation, commit messages, PR titles and descriptions, Issue titles and descriptions, comments, replies, and especially end user facing (UI) text. Prefer a period, semicolon, colon, or parentheses instead.
+Rules specific to this repository. General conventions (commits, file headers, writing style) come from the owner's global instructions and are not repeated here.
 
-# Code Conventions
+## Public repository
 
-**File headers**: All new source files start with the header block below. This applies to new files only, not existing files you edit. Skip files whose format does not support comments (JSON, `.env`, lockfiles, etc.). The example uses a C-style multi-line comment; adapt it to the target file type's comment convention.
+This repository is public. Never name the owner's private repositories, hosts or accounts in code, comments, docs, commit messages, issues or pull requests. Describe them generically instead.
 
-Substitute the placeholders as follows:
+## Shell scripts
 
-- `{{file_name}}`: the file's name.
-- `{{created_date}}`: the current date in ISO `YYYY-MM-DD` format.
-- `{{license}}`: the active project's license, derived from context (e.g. a LICENSE file or package metadata).
-- `{{year}}`: the current year.
-- `{{developer_name}}`: Michael Portner.
+- Scripts in `bin/`, `setup.sh`, `uninstall.sh` and `test/` target bash 3.2, the version macOS ships. Do not use bash 4 features (`mapfile`, `readarray`, associative arrays). CI rejects them.
+- Every script must pass `shellcheck`. CI runs it on `setup.sh`, `uninstall.sh` and `bin/*.sh`.
+- `setup.sh` links every executable file in `bin/` into `~/.local/bin` under its name without the extension (`brew-upgrade-safe.sh` becomes `brew-upgrade-safe`). A new script must be executable to be linked.
 
-```typescript
-/*
- * File:    {{file_name}}
- * Created: {{created_date}}
- * License: {{license}}
- *
- * Copyright (c) {{year}} {{developer_name}}
- */
-```
+## Tests
 
-# Git commits
-
-Write every commit message following the Conventional Commits 1.0.0 spec
-(https://www.conventionalcommits.org).
-
-- Format: `<type>[optional scope]: <description>`, plus optional body and footer(s).
-- Common types: feat, fix, docs, refactor, perf, test, build, ci, chore, revert.
-- Breaking changes: append `!` after the type/scope (e.g. `feat!:`) and/or add a
-  `BREAKING CHANGE:` footer.
-- Description: imperative mood, lower case, no trailing period.
+- Tests are plain bash files named `test/*_test.sh`, with helpers in `test/lib-assert.sh`. There is no test framework.
+- Run all tests with `./test/run.sh`, or one file with `./test/run.sh test/<name>_test.sh`.
