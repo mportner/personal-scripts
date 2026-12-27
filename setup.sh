@@ -13,9 +13,7 @@
 #   shell/  fragments that define functions or aliases. These cannot be run as
 #           commands at all, so they get a "source" line in the shell rc file
 #           instead. Executing one would define its functions in a subprocess
-#           that immediately exits, throwing them away. Currently empty: the
-#           one fragment that used to live here was the sbx kit wrapper, which
-#           bin/project-sandbox.sh replaced.
+#           that immediately exits, throwing them away. Currently empty.
 #
 # Safe to re-run: it converges both the link directory and the managed rc block
 # on the current contents of bin/ and shell/, and never touches anything it did
@@ -38,7 +36,6 @@ BLOCK_END='# personal-scripts end'
 
 ASSUME_YES=0
 DRY_RUN=0
-NO_SANDBOX=0
 
 usage() {
   cat <<'EOF'
@@ -61,10 +58,6 @@ pointing outside this repo are never touched.
 Options:
   -y, --yes        Skip the confirmation prompt for editing the shell rc file.
   -n, --dry-run    Report what would change and exit without changing anything.
-      --no-sandbox Leave out bin/ scripts that declare "# requires: sbx"
-                   (the Docker sandboxes CLI). Everything else installs as
-                   usual. Re-running without the flag links them back;
-                   re-running with it removes them again.
   -h, --help       Show this help.
 
 Environment:
@@ -76,7 +69,6 @@ while (( $# > 0 )); do
   case "$1" in
     -y|--yes)     ASSUME_YES=1 ;;
     -n|--dry-run) DRY_RUN=1 ;;
-    --no-sandbox) NO_SANDBOX=1 ;;
     -h|--help)    usage; exit 0 ;;
     *) printf 'Unknown option: %s\n\n' "$1" >&2; usage >&2; exit 2 ;;
   esac
@@ -121,25 +113,6 @@ command_name() {
     *.sh|*.bash|*.zsh|*.py|*.rb|*.pl) printf '%s' "${base%.*}" ;;
     *) printf '%s' "$base" ;;
   esac
-}
-
-# The external tool a bin/ script declares it needs, taken from a
-# "# requires: sbx" line in its header, or empty when it declares none.
-#
-# The script naming its own dependency is what keeps this honest. A list of
-# sandbox scripts kept here would drift the moment one is added or renamed,
-# and the real question is not "is this a sandbox script" but "does this need
-# a tool the machine may not have".
-#
-# Only the header is searched, so the same words further down a script that
-# documents this convention do not turn into a requirement. The header ends at
-# the first line that is neither a comment nor blank, which beats a line count:
-# a count generous enough to be safe today is one a longer preamble outgrows
-# silently, dropping the requirement with no signal that it did.
-required_tool() {
-  awk '/^# requires: / { sub(/^# requires:[ \t]*/, ""); print; exit }
-       /^#/ || /^[[:space:]]*$/ { next }
-       { exit }' "$1"
 }
 
 in_list() {
@@ -234,25 +207,6 @@ for src in "$BIN_SRC"/*; do
     printf '    skip   %-24s cannot derive a command name\n' "$base"
     skipped=$(( skipped + 1 ))
     continue
-  fi
-
-  # A script that needs a tool this machine may not have. --no-sandbox is the
-  # opt-out for the sbx ones; a tool that is simply missing only warns, because
-  # it can be installed after this runs and a link that silently never appeared
-  # is harder to diagnose than a command that says what it wants.
-  req="$(required_tool "$src")"
-  if [[ -n "$req" ]]; then
-    if (( NO_SANDBOX )) && [[ "$req" == sbx ]]; then
-      printf '    skip   %-24s needs sbx, --no-sandbox\n' "$name"
-      skipped_names+=("$name")
-      skipped=$(( skipped + 1 ))
-      continue
-    fi
-    if ! command -v "$req" >/dev/null 2>&1; then
-      hint=''
-      [[ "$req" == sbx ]] && hint=' (--no-sandbox leaves it out)'
-      printf '    NOTE   %-24s needs %s, not installed%s\n' "$name" "$req" "$hint" >&2
-    fi
   fi
 
   # Two scripts reducing to one command (foo.sh and foo.py) would otherwise
