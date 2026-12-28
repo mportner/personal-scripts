@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# brew-upgrade-safe: upgrade formulae freely, gate casks by release age.
+# brew-upgrade-safe: upgrade Homebrew's own formulae freely, gate casks and
+# formulae from other taps by release age.
 #
 # Builds the full upgrade plan first, shows it, and asks for confirmation
 # before changing anything.
@@ -9,12 +10,15 @@
 # (bash 3.2 treats that as an unbound variable under set -u).
 set -euo pipefail
 
-COOLDOWN_DAYS="${COOLDOWN_DAYS:-5}"
+COOLDOWN_DAYS="${COOLDOWN_DAYS:-3}"
 ASSUME_YES=0
 DRY_RUN=0
 GREEDY=0
+NOW=()  # packages named with --now, which skip the cooldown for this run
 
-# Formulae you still want gated (security-sensitive or cask-like binaries)
+# Formulae you still want gated (security-sensitive or cask-like binaries).
+# Formulae from taps other than Homebrew's own are always gated and need no
+# entry: Homebrew reviews and builds only its own.
 GATED_FORMULAE=(
   # add any here you want treated like casks, e.g.:
   # docker
@@ -35,7 +39,7 @@ GATED_FORMULAE=(
 # claude-code is here for a different reason: it is already gated upstream.
 # The cask follows npm's "stable" dist-tag, which Anthropic promotes roughly a
 # week after "latest", so a version reaches Homebrew having already soaked.
-# Gating it again would put installs ~2 weeks behind upstream for no extra
+# Gating it again would put installs further behind upstream for no extra
 # safety, because the cooldown clock below starts at the tap commit and cannot
 # see the earlier npm publish date.
 NEVER_GATE=(
@@ -51,14 +55,17 @@ usage() {
   cat <<'EOF'
 Usage: brew-upgrade-safe [options]
 
-Upgrades outdated formulae immediately, and holds back casks (plus any
-explicitly gated formulae) until their definition has been published
-upstream for at least the cooldown window.
+Upgrades Homebrew's own outdated formulae immediately, and holds back casks
+and formulae from other taps (plus any explicitly gated formulae) until their
+definition has been published upstream for at least the cooldown window.
 
 Options:
   -y, --yes               Skip the confirmation prompt.
   -n, --dry-run           Show the plan and exit without upgrading.
-  -d, --cooldown-days N   Cooldown window in days (default 5).
+  -d, --cooldown-days N   Cooldown window in days (default 3).
+      --now NAME          Skip the cooldown for this package, for example to
+                          get a security fix. Repeat it for more packages.
+                          The rest of the plan does not change.
   -g, --greedy            Also consider casks that update themselves. Off by
                           default: for those apps Homebrew compares against a
                           stale install receipt rather than the version on
@@ -83,6 +90,11 @@ while (( $# > 0 )); do
         printf '%s requires a value\n\n' "$1" >&2; usage >&2; exit 2
       fi
       COOLDOWN_DAYS="$2"; shift ;;
+    --now)
+      if (( $# < 2 )) || [[ -z "$2" || "$2" == -* ]]; then
+        printf '%s requires a package name\n\n' "$1" >&2; usage >&2; exit 2
+      fi
+      NOW+=("$2"); shift ;;
     -h|--help)          usage; exit 0 ;;
     *) printf 'Unknown option: %s\n\n' "$1" >&2; usage >&2; exit 2 ;;
   esac
@@ -114,6 +126,22 @@ in_list() {
   local x
   for x in "$@"; do [[ "$x" == "$needle" ]] && return 0; done
   return 1
+}
+
+# Was this package named with --now? A formula from another tap matches by its
+# full name (user/tap/name) or by its last part.
+is_now() {
+  in_list "$1" ${NOW[@]+"${NOW[@]}"} || in_list "${1##*/}" ${NOW[@]+"${NOW[@]}"}
+}
+
+# `brew outdated` gives Homebrew's own formulae a bare name and every other
+# formula its full name, user/tap/name.
+from_other_tap() {
+  case "$1" in
+    homebrew/*) return 1 ;;
+    */*) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 iso_to_epoch() {
@@ -259,13 +287,14 @@ done < <(brew outdated "${cask_args[@]}" 2>/dev/null \
 free=()
 candidates=()
 
-# Formulae upgrade freely unless explicitly gated. NEVER_GATE overrides that,
-# so a formula listed in both still upgrades immediately.
+# Homebrew's own formulae upgrade freely unless explicitly gated; formulae from
+# other taps are gated. NEVER_GATE and --now override both, so a formula listed
+# there still upgrades immediately.
 for entry in ${outdated_formulae[@]+"${outdated_formulae[@]}"}; do
   name="${entry%%"$TAB"*}"
-  if in_list "$name" ${NEVER_GATE[@]+"${NEVER_GATE[@]}"}; then
+  if in_list "$name" ${NEVER_GATE[@]+"${NEVER_GATE[@]}"} || is_now "$name"; then
     free+=("formula$TAB$entry")
-  elif in_list "$name" ${GATED_FORMULAE[@]+"${GATED_FORMULAE[@]}"}; then
+  elif from_other_tap "$name" || in_list "$name" ${GATED_FORMULAE[@]+"${GATED_FORMULAE[@]}"}; then
     candidates+=("formula$TAB$entry")
   else
     free+=("formula$TAB$entry")
@@ -276,11 +305,22 @@ done
 # security-critical apps are not left sitting on a known-vulnerable version.
 for entry in ${outdated_casks[@]+"${outdated_casks[@]}"}; do
   name="${entry%%"$TAB"*}"
-  if in_list "$name" ${NEVER_GATE[@]+"${NEVER_GATE[@]}"}; then
+  if in_list "$name" ${NEVER_GATE[@]+"${NEVER_GATE[@]}"} || is_now "$name"; then
     free+=("cask$TAB$entry")
   else
     candidates+=("cask$TAB$entry")
   fi
+done
+
+# A --now name that matches nothing is most likely a typo, and the package the
+# user wanted would stay behind without a word.
+for want in ${NOW[@]+"${NOW[@]}"}; do
+  found=0
+  for entry in ${free[@]+"${free[@]}"}; do
+    rest="${entry#*"$TAB"}"; name="${rest%%"$TAB"*}"
+    if [[ "$name" == "$want" || "${name##*/}" == "$want" ]]; then found=1; break; fi
+  done
+  (( found )) || printf 'Note: --now %s: not outdated, not installed or pinned.\n' "$want" >&2
 done
 
 ready=()    # kind <TAB> name <TAB> installed <TAB> current <TAB> age_days
@@ -330,6 +370,7 @@ if (( ${#free[@]} > 0 )); then
     IFS="$TAB" read -r kind name installed current <<< "$entry"
     note="$kind"
     in_list "$name" ${NEVER_GATE[@]+"${NEVER_GATE[@]}"} && note="$kind, never gated"
+    is_now "$name" && note="$kind, cooldown skipped with --now"
     printf '    %-*s  %s -> %s  [%s]\n' \
       "$namew" "$name" "$(short_ver "$installed")" "$(short_ver "$current")" "$note"
   done
