@@ -1,23 +1,23 @@
 # Dependabot configuration for personal-scripts.
 #
-# Policy, matching the one used across the league-* repos:
-#   - Weekly, grouped PRs for non-major minor/patch bumps: one github-actions
-#     group, so a quiet week produces one PR rather than several.
-#   - Major-version updates ARE proposed, which is a deliberate departure from
-#     the league-* policy of ignoring them. There, majors are ignored because the
-#     dependency tree is large and a major usually means real migration work. Here
+# Policy:
+#   - Daily (Monday to Friday), grouped PRs for non-major minor/patch bumps: one github-actions
+#     group, so routine bumps arrive in one PR rather than several.
+#   - Major-version updates ARE proposed. In a repo with a large dependency tree
+#     a major usually means real migration work, and ignoring them is fine. Here
 #     the only dependency is the pinned actions/checkout, so ignoring majors would
 #     mean nothing ever tells you v8 shipped, and the pin would quietly rot at v7
 #     forever. The group below is scoped to minor and patch, so a major arrives as
 #     its own separate PR rather than bundled with routine bumps.
 #
-#     If more dependencies are added later and the house ignore-majors policy is
-#     wanted for those, list them by name in an `ignore:` block. Do not reintroduce
+#     If more dependencies are added later and majors should be ignored for
+#     those, list them by name in an `ignore:` block. Do not reintroduce
 #     a `dependency-name: '*'` wildcard, which would silently re-cover checkout.
-#   - cooldown.default-days: 7 keeps a release out of a PR until it has had a
-#     week of community shake-out. This is the same argument bin/brew-upgrade-safe
-#     makes for casks, applied to CI: being first to a bad release costs more
-#     than being a week late to a good one.
+#   - cooldown.default-days: 3 keeps a release out of a PR until others have had
+#     time to find a problem; most compromised releases are found within a day.
+#     This is the same argument bin/brew-upgrade-safe makes for casks, applied to
+#     CI. A longer wait also holds back fixes, and GitHub creates no alerts for
+#     actions pinned to a SHA, so this PR is the main signal for one.
 #
 # Only one ecosystem: this repo is shell scripts and YAML, with no package
 # manifest, lockfile, or container image for Dependabot to read. The single
@@ -39,11 +39,10 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: daily
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 7
+      default-days: 3
     groups:
       actions:
         patterns:

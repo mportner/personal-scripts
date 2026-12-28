@@ -10,7 +10,7 @@ stock system with no interpreter to install first.
 
 | Path | What it is |
 | --- | --- |
-| [`bin/brew-upgrade-safe.sh`](bin/brew-upgrade-safe.sh) | `brew upgrade` that holds casks back until a release has soaked upstream |
+| [`bin/brew-upgrade-safe.sh`](bin/brew-upgrade-safe.sh) | `brew upgrade` that holds casks and third-party formulae back until a release has soaked upstream |
 | [`test/`](test/) | the test suite and its runner, `./test/run.sh` |
 | [`setup.sh`](setup.sh) | installer: symlinks `bin/` onto `PATH`, manages a block in `~/.zshrc` |
 | [`uninstall.sh`](uninstall.sh) | reverses `setup.sh` |
@@ -80,16 +80,17 @@ Plain bash and `jq`, no test framework to install, so it runs on a stock macOS
 and on a CI runner unchanged. `.github/workflows/checks.yml` runs it on every
 push and pull request alongside shellcheck.
 
-At present the suite covers only the runner itself. `brew-upgrade-safe` has no
-tests yet.
+The suite covers the runner and the plan that `brew-upgrade-safe` builds, with
+stubs in place of `brew` and `gh`, so a test never upgrades anything.
 
 ## The scripts
 
 ### `brew-upgrade-safe`
 
-Upgrades formulae immediately but holds casks back until their definition has
-been in the Homebrew tap for a cooldown window (default 5 days), so you are not
-first to install a broken release. It builds the whole plan first, prints it in
+Upgrades Homebrew's own formulae immediately, but holds back casks and formulae
+from other taps until their definition has been in the tap for a cooldown window
+(default 3 days), so you are not first to install a broken or malicious release.
+Homebrew reviews and builds its own formulae; it does neither for the rest. It builds the whole plan first, prints it in
 three sections (no cooldown, past cooldown, holding back) and asks before
 changing anything.
 
@@ -97,12 +98,20 @@ changing anything.
 brew-upgrade-safe              # show the plan, then confirm
 brew-upgrade-safe --dry-run    # plan only
 brew-upgrade-safe -d 10        # 10-day cooldown
+brew-upgrade-safe --now NAME   # skip the cooldown for one package
 ```
 
 Security-critical packages are listed in `NEVER_GATE` inside the script and
 always upgrade immediately: for a browser, a delayed security patch is a bigger
 risk than a bad release. Edit that list, and `GATED_FORMULAE` next to it, to
-taste.
+taste. For a single urgent fix, use `--now NAME` instead; `-d 0` would end the
+wait for every package.
+
+Homebrew offers only the newest version, so each new release of a package starts
+its wait again. A cask that releases every day or two can stay on hold for weeks.
+Use `--now` when you want to move it.
+
+Apps that update themselves do so without this script, and without a cooldown.
 
 The cooldown clock measures **packaging**, not the upstream release: it starts
 at the tap commit that published the version. For a cask tracking a delayed
